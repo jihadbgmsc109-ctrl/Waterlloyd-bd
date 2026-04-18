@@ -1,0 +1,42 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) { 
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); 
+    }
+    
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    
+    function isValidWaterReading(data) {
+      return data.keys().hasAll(['username', 'lat', 'lon', 'ph', 'tds', 'turbidity', 'temperature', 'qualityScore', 'visibility', 'createdAt']) 
+        && data.keys().size() == 10
+        && data.username is string && data.username.size() <= 100
+        && data.lat is number
+        && data.lon is number
+        && data.ph is number
+        && data.tds is number
+        && data.turbidity is number
+        && data.temperature is number
+        && data.qualityScore is number
+        && data.visibility == 'public'
+        && (data.createdAt is string || data.createdAt is timestamp);
+    }
+
+    match /waterReadings/{readingId} {
+      allow list, get: if existing().visibility == 'public';
+      
+      allow create: if isValidId(readingId) 
+        && isValidWaterReading(incoming());
+        
+      // No updates or deletes allowed for sensor data in this spec
+      allow update, delete: if false;
+    }
+  }
+}
